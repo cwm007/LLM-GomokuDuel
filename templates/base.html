@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM 五子棋对战</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background-color: #f5f5f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.container { padding: 0.5rem 2rem; max-width: 1400px; margin: 0 auto; }
+h1 { text-align: center; color: #333; font-size: 1.8rem; padding-top: 3rem; margin-bottom: 0.5rem; }
+
+.tabs { margin-top: 0.5rem; }
+.tab-input { display: none; }
+.tab-label {
+    display: inline-block; padding: 8px 24px; cursor: pointer;
+    background: #e8e8e8; color: #666; border-radius: 8px 8px 0 0;
+    font-size: 15px; font-weight: 500; margin-right: 2px;
+}
+.tab-input:checked + .tab-label { background: #fff; color: #333; }
+.tab-content { display: none; }
+#tab-battle:checked ~ #content-battle { display: block; }
+#tab-history:checked ~ #content-history { display: block; }
+
+.columns { display: grid; grid-template-columns: 1fr 3.5fr 1fr; gap: 12px; margin-top: 8px; }
+.col-left, .col-right { min-width: 0; padding-top: 86px; }
+.col-center { min-width: 0; }
+
+.form-group { margin-bottom: 8px; }
+.form-group label { display: block; color: #666; font-size: 12px; font-weight: 500; margin-bottom: 2px; }
+.form-input, .form-select {
+    width: 100%; background: #f5f5f5; border: 1px solid #ddd;
+    border-radius: 8px; color: #333; padding: 6px 10px; font-size: 13px;
+}
+.form-input:read-only, .form-input:disabled, .form-select:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.role-selector { display: flex; gap: 12px; margin-bottom: 8px; justify-content: center; }
+.role-selector label { font-size: 14px; font-weight: 600; color: #444; cursor: pointer; }
+.role-selector input:disabled + span { opacity: 0.5; }
+
+details.panel {
+    border: 1px solid #e0e0e0; border-radius: 14px; background: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 8px; overflow: hidden;
+}
+details.panel > summary {
+    background: #fafafa; border-radius: 14px 14px 0 0; padding: 10px 16px;
+    font-size: 15px; font-weight: 600; color: #444; cursor: pointer; list-style: none;
+}
+details.panel[open] > summary { border-bottom: 1px solid #e0e0e0; }
+details.panel .panel-body { padding: 10px 16px; }
+
+.btn {
+    background: linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%); color: #333;
+    border: none; border-radius: 10px; padding: 10px 28px;
+    font-weight: 600; font-size: 14px; cursor: pointer; transition: all 0.2s;
+}
+.btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-sm { padding: 6px 16px; font-size: 13px; }
+.btn-block { width: 100%; }
+
+.status-thinking { background: #e3f2fd; color: #1565c0; padding: 8px 12px; border-radius: 8px; font-size: 13px; text-align: center; }
+.status-waiting { color: #999; font-size: 13px; text-align: center; padding: 8px 0; }
+.status-paused { color: #888; font-size: 13px; text-align: center; padding: 8px 0; }
+
+.board-container { display: flex; justify-content: center; align-items: center; padding: 8px 0; }
+.gomoku-table { border-collapse: collapse; background-color: #dcb468; box-shadow: 0 4px 20px rgba(0,0,0,0.12); border: 3px solid #8b6914; border-radius: 4px; }
+.gomoku-cell {
+    width: 40px; height: 40px; text-align: center; vertical-align: middle;
+    padding: 0; position: relative;
+    background:
+        linear-gradient(#a08040, #a08040) center / 100% 1px no-repeat,
+        linear-gradient(#a08040, #a08040) center / 1px 100% no-repeat;
+}
+.gomoku-coord {
+    width: 40px; height: 40px; text-align: center; vertical-align: middle;
+    border: none; padding: 0; font-size: 10px; color: #7a6840; font-weight: 500;
+}
+.stone-black {
+    display: inline-block; width: 34px; height: 34px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #555, #111);
+    box-shadow: 2px 2px 4px rgba(0,0,0,0.5), inset -1px -1px 2px rgba(0,0,0,0.4);
+    position: relative; z-index: 2;
+}
+.stone-white {
+    display: inline-block; width: 34px; height: 34px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fff, #ccc);
+    box-shadow: 2px 2px 4px rgba(0,0,0,0.25), inset -1px -1px 2px rgba(0,0,0,0.1);
+    position: relative; z-index: 2;
+}
+.last-move { outline: 2px solid #ff4757; outline-offset: -2px; border-radius: 4px; }
+.star-dot {
+    display: inline-block; width: 9px; height: 9px;
+    background-color: #6b5520; border-radius: 50%;
+    position: relative; z-index: 1; opacity: 0.7;
+}
+p, li, span { color: #555; }
+
+.btn-area { display: flex; gap: 20px; justify-content: center; margin-bottom: 8px; }
+
+.modal {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.4); display: flex; justify-content: center; align-items: center;
+    z-index: 1000;
+}
+.modal.hidden { display: none; }
+.modal-box {
+    background: #fff; border-radius: 16px; padding: 32px 40px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.2); text-align: center; max-width: 420px; width: 90%;
+}
+.modal-box h2 { font-size: 22px; margin-bottom: 12px; }
+.modal-box p { color: #666; margin-bottom: 8px; }
+.modal-box .modal-meta { color: #999; font-size: 14px; margin-bottom: 20px; }
+
+#toast-container {
+    position: fixed; top: 16px; right: 16px; z-index: 2000;
+    display: flex; flex-direction: column; gap: 8px;
+}
+.toast {
+    padding: 12px 20px; border-radius: 10px; color: #fff; font-size: 14px;
+    font-weight: 500; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    animation: toastIn 0.3s ease; transition: opacity 0.4s;
+}
+.toast-info { background: #1976d2; }
+.toast-error { background: #d32f2f; }
+.toast-success { background: #388e3c; }
+.toast-fade { opacity: 0; }
+@keyframes toastIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+.raw-code { background: #f8f8f8; border-radius: 6px; padding: 8px; font-size: 12px; max-height: 200px; overflow-y: auto; white-space: pre-wrap; word-break: break-all; color: #555; }
+.record-item { margin-bottom: 12px; }
+.record-item pre { background: #f8f8f8; padding: 12px; border-radius: 8px; font-size: 13px; overflow-x: auto; white-space: pre-wrap; }
+</style>
+</head>
+<body data-game-started="{{ 'true' if game_started else 'false' }}" data-auto-play="{{ 'true' if auto_play and not game_over else 'false' }}">
+<div class="container">
+<h1>LLM 五子棋对战</h1>
+
+<div class="tabs">
+    <input type="radio" name="tabs" id="tab-battle" class="tab-input" checked>
+    <label for="tab-battle" class="tab-label">对战</label>
+    <input type="radio" name="tabs" id="tab-history" class="tab-input">
+    <label for="tab-history" class="tab-label">历史记录</label>
+
+    <div class="tab-content" id="content-battle">
+        <div class="columns">
+            <!-- LEFT: P1 side panel -->
+            <div class="col-left">
+                <div class="role-selector">
+                    <label>
+                        <input type="radio" name="p1_role" value="先手" class="form-save"
+                               {% if p1_role == '先手' %}checked{% endif %}
+                               {% if game_started %}disabled{% endif %}>
+                        <span>⚫ 先手</span>
+                    </label>
+                    <label>
+                        <input type="radio" name="p1_role" value="后手" class="form-save"
+                               {% if p1_role == '后手' %}checked{% endif %}
+                               {% if game_started %}disabled{% endif %}>
+                        <span>⚪ 后手</span>
+                    </label>
+                </div>
+                <details class="panel" open>
+                    <summary>{{ p1_name }}（{{ p1_role_display }}）</summary>
+                    <div class="panel-body">
+                        <div class="form-group">
+                            <label>名称</label>
+                            <input name="p1_name" value="{{ p1_name }}" class="form-input form-save"
+                                   {% if game_started %}readonly{% endif %}>
+                        </div>
+                        <div class="form-group">
+                            <label>供应商</label>
+                            <select name="p1_provider" class="form-select form-save"
+                                    {% if game_started %}disabled{% endif %}>
+                                {% for p in providers %}
+                                <option value="{{ p }}" {% if p == p1_provider %}selected{% endif %}>{{ p }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>模型名称</label>
+                            <input name="p1_model" value="{{ p1_model }}" class="form-input form-save"
+                                   {% if game_started %}readonly{% endif %}>
+                        </div>
+                        <div class="form-group">
+                            <label>API Key</label>
+                            <input name="p1_api_key" type="password" value="{{ p1_api_key }}" class="form-input form-save"
+                                   {% if game_started %}readonly{% endif %}>
+                        </div>
+                    </div>
+                </details>
+                {% if game_started %}
+                <div id="p1-status">{{ p1_status_html | safe }}</div>
+                {% if p1_last_raw %}
+                <details class="panel" id="p1-raw">
+                    <summary>📝 {{ p1_name }} 最近输出</summary>
+                    <div class="panel-body"><div class="raw-code">{{ p1_last_raw }}</div></div>
+                </details>
+                {% else %}
+                <div id="p1-raw"></div>
+                {% endif %}
+                {% endif %}
+            </div>
+
+            <!-- CENTER: board -->
+            <div class="col-center">
+                <form id="start-form">
+                <div class="btn-area" style="max-width:320px;margin:0 auto;">
+                    <button id="btn-start" class="btn" style="flex:1;">{% if auto_play %}暂定游戏{% elif game_started %}继续对战{% else %}开始对战{% endif %}</button>
+                    <button id="btn-reset" type="button" class="btn" style="flex:1;">重置</button>
+                </div>
+                </form>
+                <div class="board-container" id="board-container">
+                    {{ board_html | safe }}
+                </div>
+            </div>
+
+            <!-- RIGHT: P2 side panel -->
+            <div class="col-right">
+                <div class="role-selector">
+                    <label>
+                        <input type="radio" name="p2_role" value="先手"
+                               {% if p2_role == '先手' %}checked{% endif %}
+                               {% if game_started %}disabled{% endif %} disabled>
+                        <span>⚫ 先手</span>
+                    </label>
+                    <label>
+                        <input type="radio" name="p2_role" value="后手"
+                               {% if p2_role == '后手' %}checked{% endif %}
+                               {% if game_started %}disabled{% endif %} disabled>
+                        <span>⚪ 后手</span>
+                    </label>
+                </div>
+                <details class="panel" open>
+                    <summary><span id="p2-summary-name">{{ p2_name }}</span>（<span id="p2-role-display">{{ p2_role_display }}</span>）</summary>
+                    <div class="panel-body">
+                        <div class="form-group">
+                            <label>名称</label>
+                            <input name="p2_name" value="{{ p2_name }}" class="form-input form-save"
+                                   {% if game_started %}readonly{% endif %}>
+                        </div>
+                        <div class="form-group">
+                            <label>供应商</label>
+                            <select name="p2_provider" class="form-select form-save"
+                                    {% if game_started %}disabled{% endif %}>
+                                {% for p in providers %}
+                                <option value="{{ p }}" {% if p == p2_provider %}selected{% endif %}>{{ p }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>模型名称</label>
+                            <input name="p2_model" value="{{ p2_model }}" class="form-input form-save"
+                                   {% if game_started %}readonly{% endif %}>
+                        </div>
+                        <div class="form-group">
+                            <label>API Key</label>
+                            <input name="p2_api_key" type="password" value="{{ p2_api_key }}" class="form-input form-save"
+                                   {% if game_started %}readonly{% endif %}>
+                        </div>
+                    </div>
+                </details>
+                {% if game_started %}
+                <div id="p2-status">{{ p2_status_html | safe }}</div>
+                {% if p2_last_raw %}
+                <details class="panel" id="p2-raw">
+                    <summary>📝 {{ p2_name }} 最近输出</summary>
+                    <div class="panel-body"><div class="raw-code">{{ p2_last_raw }}</div></div>
+                </details>
+                {% else %}
+                <div id="p2-raw"></div>
+                {% endif %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="tab-content" id="content-history">
+        {% if records %}
+        <p style="color:#888;font-size:13px;margin-top:8px;">共 {{ records | length }} 条记录</p>
+        {% for fname, content in records %}
+        <div class="record-item">
+            <details class="panel">
+                <summary>{{ fname }}</summary>
+                <div class="panel-body">
+                    <pre>{{ content }}</pre>
+                    <button class="btn btn-sm btn-delete-record" data-filename="{{ fname }}" style="margin-top:8px;">删除此记录</button>
+                </div>
+            </details>
+        </div>
+        {% endfor %}
+        {% else %}
+        <div style="text-align:center;padding:40px;color:#999;">暂无历史对局记录</div>
+                {% endif %}
+            </div>
+</div>
+</div>
+
+<!-- Result modal -->
+<div id="result-modal" class="modal hidden">
+    <div class="modal-box">
+        <h2 id="result-title"></h2>
+        <p id="result-body"></p>
+        <p class="modal-meta" id="result-meta"></p>
+        <button id="modal-close" class="btn">关闭</button>
+    </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
